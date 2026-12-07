@@ -37,6 +37,8 @@ namespace Epublisher.ViewModels
 
         [ObservableProperty]
         private bool _isTocDrawerOpen;
+        [ObservableProperty]
+        private double _readerMaxWidth;
 
         [ObservableProperty]
         private ReaderChapterItem? _selectedChapter;
@@ -51,6 +53,7 @@ namespace Epublisher.ViewModels
             _bookTitle = book.Title;
             _readingProgress = book.ReadingProgress;
             _progressPercentageText = $"{Math.Round(book.ReadingProgress * 100)}%";
+            _readerMaxWidth = Math.Clamp(App.Services.Settings.GetProperty<int>("Reader.MaxWidth", 860), 480, 1920);
 
             _ = InitializeReaderAsync();
         }
@@ -229,18 +232,17 @@ namespace Epublisher.ViewModels
             }
         }
 
-        private void AddChapterItemFromHref(string title, string href)
-        {
-            string decodedHref = Uri.UnescapeDataString(href);
-            string[] parts = decodedHref.Split('#', 2);
-            string filePart = parts.FirstOrDefault() ?? string.Empty;
-            string? fragment = parts.Length > 1 && !string.IsNullOrWhiteSpace(parts.Last()) ? parts.Last() : null;
 
-            string anchorId = Path.GetFileNameWithoutExtension(filePart);
-            if (!string.IsNullOrEmpty(anchorId) || !string.IsNullOrEmpty(fragment))
+        partial void OnReaderMaxWidthChanged(double value)
+        {
+            double clamped = Math.Clamp(Math.Round(value), 480, 1920);
+            if (Math.Abs(clamped - value) > 0.1)
             {
-                Chapters.Add(new ReaderChapterItem(title, anchorId, fragment));
+                ReaderMaxWidth = clamped;
+                return;
             }
+
+            App.Services.Settings.SetProperty("Reader.MaxWidth", clamped);
         }
 
         public async Task UpdateScrollProgressAsync(double progress)

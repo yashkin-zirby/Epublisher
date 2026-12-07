@@ -36,6 +36,10 @@ namespace Epublisher.Views
                 {
                     _isPageLoaded = true;
                     await ApplyCurrentAppThemeAsync();
+                    if (DataContext is ReaderViewModel vm && Math.Abs(vm.ReaderMaxWidth - 860.0) > 0.1)
+                    {
+                        await ApplyReaderMaxWidthAsync(vm.ReaderMaxWidth);
+                    }
                     if (Math.Abs(_fontScale - 100.0) > 0.1)
                     {
                         await ApplyFontScaleAsync(saveToSettings: false);
@@ -79,6 +83,26 @@ namespace Epublisher.Views
             EpubWebView.Source = null;
             base.OnUnloaded(e);
         }
+        private async Task ApplyReaderMaxWidthAsync(double widthPx)
+        {
+            string px = $"{Math.Round(widthPx)}px";
+            await EpubWebView.InvokeScript(
+                $"document.documentElement.style.setProperty('--reader-max-width', '{px}');");
+        }
+
+        private async void OnDecreaseWidthClick(object? sender, RoutedEventArgs e)
+        {
+            if (DataContext is not ReaderViewModel vm) return;
+            vm.ReaderMaxWidth = Math.Max(480, vm.ReaderMaxWidth - 80);
+            await ApplyReaderMaxWidthAsync(vm.ReaderMaxWidth);
+        }
+
+        private async void OnIncreaseWidthClick(object? sender, RoutedEventArgs e)
+        {
+            if (DataContext is not ReaderViewModel vm) return;
+            vm.ReaderMaxWidth = Math.Min(1600, vm.ReaderMaxWidth + 80);
+            await ApplyReaderMaxWidthAsync(vm.ReaderMaxWidth);
+        }
         private void OnDrawerBackdropPressed(object? sender, PointerPressedEventArgs e)
         {
             if (DataContext is ReaderViewModel vm)
@@ -97,7 +121,6 @@ namespace Epublisher.Views
                 if (!string.IsNullOrWhiteSpace(chapter.AnchorId))
                 {
                     string safeId = chapter.AnchorId.Replace("'", "\\'");
-                    // Fallback to base section ID (e.g. "epub-sec-6") if fragment ID uses a different separator
                     string baseSecId = safeId.Contains('_') ? safeId.Split('_')[0] : safeId;
 
                     string script = $$"""

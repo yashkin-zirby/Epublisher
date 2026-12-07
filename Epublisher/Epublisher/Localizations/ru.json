@@ -72,6 +72,8 @@
     "Editor.CustomHtmlPlaceholder": "HTML шаблон...",
     "Editor.CustomCssPlaceholder": "CSS шаблон...",
     "Editor.ApplyTemplateButton": "Применить",
+    "Reader.DecreaseWidth": "Уменьшить ширину страницы",
+    "Reader.IncreaseWidth": "Увеличить ширину страницы",
     "Settings.Title": "Настройки",
     "Settings.Language": "Язык",
     "Settings.Theme": "Тема",

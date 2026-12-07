@@ -72,6 +72,8 @@
     "Editor.CustomHtmlPlaceholder": "HTML template...",
     "Editor.CustomCssPlaceholder": "CSS template...",
     "Editor.ApplyTemplateButton": "Apply",
+    "Reader.DecreaseWidth": "Decrease page width",
+    "Reader.IncreaseWidth": "Increase page width",
     "Settings.Title": "Settings",
     "Settings.Language": "Language",
     "Settings.Theme": "Theme",

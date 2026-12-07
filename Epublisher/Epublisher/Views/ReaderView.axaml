@@ -32,6 +32,8 @@
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
                     <Button Content="A-" Click="OnDecreaseFontClick" Padding="8,6" />
                     <Button Content="A+" Click="OnIncreaseFontClick" Padding="8,6" />
+                    <Button Content="↔-" Click="OnDecreaseWidthClick" Padding="8,6" ToolTip.Tip="{DynamicResource Reader.DecreaseWidth}" />
+    <Button Content="↔+" Click="OnIncreaseWidthClick" Padding="8,6" ToolTip.Tip="{DynamicResource Reader.IncreaseWidth}" />
                 </StackPanel>
 
                 <Button Grid.Column="3"

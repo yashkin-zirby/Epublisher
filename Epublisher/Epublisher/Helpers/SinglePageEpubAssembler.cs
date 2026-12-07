@@ -79,20 +79,21 @@ namespace Epublisher.Helpers
             sb.AppendLine("""
     <style type="text/css">
         :root {
-            --reader-bg: #ffffff;
-            --reader-fg: #1a1a1a;
-            --reader-link: #1d4ed8;
-        }
-        html, body {
-            background-color: var(--reader-bg) !important;
-            color: var(--reader-fg) !important;
-            margin: 0 auto;
-            padding: 20px;
-            max-width: 860px;
-            box-sizing: border-box;
-            line-height: 1.6;
-            transition: background-color 0.2s ease, color 0.2s ease;
-        }
+        --reader-bg: #ffffff;
+        --reader-fg: #1a1a1a;
+        --reader-link: #1d4ed8;
+        --reader-max-width: 1480px;
+    }
+    html, body {
+        background-color: var(--reader-bg) !important;
+        color: var(--reader-fg) !important;
+        margin: 0 auto;
+        padding: 20px;
+        max-width: var(--reader-max-width, 1480px);
+        box-sizing: border-box;
+        line-height: 1.6;
+        transition: background-color 0.2s ease, color 0.2s ease, max-width 0.15s ease;
+    }
         html[data-custom-theme="true"] p,
         html[data-custom-theme="true"] div,
         html[data-custom-theme="true"] span,
