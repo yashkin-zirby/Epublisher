@@ -26,6 +26,7 @@ namespace Epublisher.Views
         private int _currentMatchIndex = -1;
         private int _savedSelStart;
         private int _savedSelEnd;
+        private string _cachedEditorSelection = string.Empty;
 
         public CreateEpubView()
         {
@@ -234,30 +235,73 @@ namespace Epublisher.Views
             if (_vm == null) return;
             _vm.ChapterHtmlContent = EpubTextFormatingHelper.FormatHtml(_vm.ChapterHtmlContent);
         }
-        private void OnInsertChapterLinkClick(object? sender, RoutedEventArgs e)
+        private void OnOpenLinkPopupClick(object? sender, RoutedEventArgs e)
         {
-            if (_vm?.TargetChapterForLink == null) return;
+            if (_vm == null) return;
 
-            var target = _vm.TargetChapterForLink;
-            string href = string.IsNullOrEmpty(target.FullFileName) ? $"{target.Id}.xhtml" : target.FullFileName;
-
+            // Pre-fill display text if user highlighted text in the editor
+            _cachedEditorSelection = string.Empty;
             ApplyFormat((text, selStart, selEnd) =>
             {
                 int start = Math.Clamp(Math.Min(selStart, selEnd), 0, text.Length);
                 int end = Math.Clamp(Math.Max(selStart, selEnd), 0, text.Length);
-
-                // Если пользователь выделил текст — делаем его текстом ссылки, иначе берем название целевой главы
-                string linkLabel = start < end
-                    ? text.Substring(start, end - start)
-                    : System.Net.WebUtility.HtmlEncode(target.Title);
-
-                string linkTag = $"<a href=\"{href}\" epub:type=\"backlink\">{linkLabel}</a>";
-                string updated = text.Remove(start, end - start).Insert(start, linkTag);
-                int newPos = start + linkTag.Length;
-
-                return new Helpers.TextFormatResult(updated, newPos, newPos);
+                if (start < end)
+                {
+                    _cachedEditorSelection = text.Substring(start, end - start);
+                }
+                return new Helpers.TextFormatResult(text, selStart, selEnd);
             });
+
+            _vm.LinkDisplayText = _cachedEditorSelection;
+            _vm.CustomAnchorIdToCreate = string.Empty;
+            _vm.LinkTargetChapter ??= _vm.SelectedChapter;
+            _vm.IsLinkPopupOpen = true;
         }
+
+        private void OnCloseLinkPopupClick(object? sender, RoutedEventArgs e)
+        {
+            if (_vm != null) _vm.IsLinkPopupOpen = false;
+        }
+
+        private void OnClearSelectedElementIdClick(object? sender, RoutedEventArgs e)
+        {
+            if (_vm != null) _vm.SelectedTargetElementId = null;
+        }
+        private void OnCreateAnchorMarkClick(object? sender, RoutedEventArgs e)
+        {
+            if (_vm == null || string.IsNullOrWhiteSpace(_vm.CustomAnchorIdToCreate)) return;
+
+            string cleanId = Regex.Replace(_vm.CustomAnchorIdToCreate.Trim(), @"[^A-Za-z0-9_\-:.]", "_");
+            if (string.IsNullOrEmpty(cleanId)) return;
+
+            ApplyFormat((text, s, end) => EpubTextFormatingHelper.InsertAnchorMark(text, s, end, cleanId));
+
+            if (_vm.LinkTargetChapter == _vm.SelectedChapter && !_vm.AvailableIdsInTargetChapter.Contains(cleanId))
+            {
+                _vm.AvailableIdsInTargetChapter.Add(cleanId);
+            }
+            _vm.SelectedTargetElementId = cleanId;
+            _vm.CustomAnchorIdToCreate = string.Empty;
+        }
+
+        private void OnConfirmInsertLinkClick(object? sender, RoutedEventArgs e)
+        {
+            if (_vm?.LinkTargetChapter == null) return;
+
+            var target = _vm.LinkTargetChapter;
+            string fileHref = string.IsNullOrEmpty(target.FullFileName) ? $"{target.Id}.xhtml" : target.FullFileName;
+
+            ApplyFormat((text, s, end) => EpubTextFormatingHelper.InsertFormattedLink(
+                text, s, end,
+                fileHref,
+                _vm.SelectedTargetElementId,
+                _vm.LinkDisplayText,
+                target.Title,
+                _vm.SelectedLinkWrapper));
+
+            _vm.IsLinkPopupOpen = false;
+        }
+
         private void OnPreviewHtmlRebuilt()
         {
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
@@ -650,17 +694,15 @@ namespace Epublisher.Views
             if (_vm?.SelectedCssTemplate == null) return;
             InsertCssSnippet(_vm.SelectedCssTemplate.CssCode);
         }
-        private async void OnInsertImageClick(object? sender, RoutedEventArgs e)
+        private async Task<string?> PickAndSaveImageAssetAsync()
         {
-            if (_vm == null) return;
-
+            if (_vm == null) return null;
             var topLevel = TopLevel.GetTopLevel(this);
-            if (topLevel == null) return;
+            if (topLevel == null) return null;
 
             string dialogTitle = "Select image";
             if (Application.Current?.TryFindResource("Editor.SelectImageDialogTitle", Application.Current.ActualThemeVariant, out object? res) == true
-                && res is string localizedTitle
-                && !string.IsNullOrWhiteSpace(localizedTitle))
+                && res is string localizedTitle && !string.IsNullOrWhiteSpace(localizedTitle))
             {
                 dialogTitle = localizedTitle;
             }
@@ -672,25 +714,56 @@ namespace Epublisher.Views
                 FileTypeFilter = new[] { FilePickerFileTypes.ImageAll }
             });
 
-            if (files.Count == 0) return;
+            if (files.Count == 0) return null;
 
+            var imgFile = files.First();
+            await using Stream stream = await imgFile.OpenReadAsync();
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+
+            string? relPath = await _vm.SaveImageAssetToBookAsync(imgFile.Name, ms.ToArray());
+            _vm.RefreshAllResources();
+            return relPath;
+        }
+
+        private async void OnAddResourceImageClick(object? sender, RoutedEventArgs e)
+        {
             try
             {
-                var imgFile = files.First();
-                await using Stream stream = await imgFile.OpenReadAsync();
-                using var ms = new MemoryStream();
-                await stream.CopyToAsync(ms);
-
-                string? relPath = await _vm.SaveImageAssetToBookAsync(imgFile.Name, ms.ToArray());
-                if (!string.IsNullOrEmpty(relPath))
-                {
-                    ApplyFormat((t, s, _) => EpubTextFormatingHelper.InsertImageTag(t, s, relPath, fullPage: false));
-                }
-                _vm.RefreshAllResources();
+                await PickAndSaveImageAssetAsync();
             }
             catch (Exception ex)
             {
                 ExceptionProcesser.Process(ex);
+            }
+        }
+
+        private async void OnInsertImageFromFileClick(object? sender, RoutedEventArgs e)
+        {
+            try
+            {
+                string? relPath = await PickAndSaveImageAssetAsync();
+                if (!string.IsNullOrEmpty(relPath))
+                {
+                    ApplyFormat((t, s, _) => EpubTextFormatingHelper.InsertImageTag(t, s, relPath, fullPage: false));
+                }
+            }
+            catch (Exception ex)
+            {
+                ExceptionProcesser.Process(ex);
+            }
+        }
+
+        private void OnInsertExistingResourceImageChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            if (_vm == null || e.AddedItems.Count == 0) return;
+
+            if (e.AddedItems[0] is BookResourceItem selectedImg)
+            {
+                string relPath = _vm.GetRelativeImagePath(selectedImg);
+                ApplyFormat((t, s, _) => EpubTextFormatingHelper.InsertImageTag(t, s, relPath, fullPage: false));
+
+                if (sender is ListBox lb) lb.SelectedItem = null;
             }
         }
     }

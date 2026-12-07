@@ -61,6 +61,33 @@ namespace Epublisher.ViewModels
         [ObservableProperty]
         private CustomCssTemplate? _selectedCssTemplate;
 
+        //properties for link insertions
+        [ObservableProperty] private bool _isLinkPopupOpen;
+        [ObservableProperty] private EditableChapterItem? _linkTargetChapter;
+        [ObservableProperty] private string? _selectedTargetElementId;
+        [ObservableProperty] private string _customAnchorIdToCreate = string.Empty;
+        [ObservableProperty] private string _linkDisplayText = string.Empty;
+        [ObservableProperty] private LinkWrapperStyle _selectedLinkWrapper = LinkWrapperStyle.Plain;
+        public ObservableCollection<string> AvailableIdsInTargetChapter { get; } = new();
+        public bool IsPlainLink
+        {
+            get => SelectedLinkWrapper == LinkWrapperStyle.Plain;
+            set { if (value) SelectedLinkWrapper = LinkWrapperStyle.Plain; }
+        }
+
+        public bool IsSubLink
+        {
+            get => SelectedLinkWrapper == LinkWrapperStyle.Subscript;
+            set { if (value) SelectedLinkWrapper = LinkWrapperStyle.Subscript; }
+        }
+
+        public bool IsSupLink
+        {
+            get => SelectedLinkWrapper == LinkWrapperStyle.Superscript;
+            set { if (value) SelectedLinkWrapper = LinkWrapperStyle.Superscript; }
+        }
+
+
         [ObservableProperty]
         private Uri? _previewUri;
 
@@ -69,12 +96,8 @@ namespace Epublisher.ViewModels
         [ObservableProperty]
         private bool _isSingleChapterPreview;
 
-        [ObservableProperty]
-        private EditableChapterItem? _targetChapterForLink;
-
         public event Action<int>? ScrollPreviewToChapterRequested;
 
-        public event Func<Task<(string FileName, byte[] Bytes)?>>? PickImageRequested;
         public event Func<RecentFile, Task>? ExportBookRequested;
         public event Action? PreviewHtmlRebuilt;
 
@@ -400,8 +423,20 @@ namespace Epublisher.ViewModels
 
                 opfDoc.Save(opfPath);
 
-                // 3. Обновляем путь миниатюры обложки в библиотеке (RecentFiles)
-                Book.CoverThumbnailPath = resource.FullFilePath;
+                // 3. Копируем обложку в корень папки книги как cover_thumb{ext} и обновляем RecentFiles
+                string ext = Path.GetExtension(resource.FullFilePath);
+                if (string.IsNullOrEmpty(ext)) ext = ".jpg";
+
+                // Удаляем старые cover_thumb.* (если формат менялся с .png на .jpg)
+                foreach (string oldThumb in Directory.GetFiles(Book.InternalEpubPath, "cover_thumb.*"))
+                {
+                    File.Delete(oldThumb);
+                }
+
+                string thumbPath = Path.Combine(Book.InternalEpubPath, $"cover_thumb{ext}");
+                File.Copy(resource.FullFilePath, thumbPath, overwrite: true);
+
+                Book.CoverThumbnailPath = thumbPath;
                 await App.Services.RecentFiles.AddOrUpdateAsync(Book);
             }
             catch (Exception ex)
@@ -498,6 +533,25 @@ namespace Epublisher.ViewModels
             if (target != null)
             {
                 SelectedChapter = target;
+            }
+        }
+        partial void OnLinkTargetChapterChanged(EditableChapterItem? value)
+        {
+            AvailableIdsInTargetChapter.Clear();
+            SelectedTargetElementId = null;
+            if (value == null) return;
+
+            string html = value == SelectedChapter && !string.IsNullOrEmpty(ChapterHtmlContent) ? ChapterHtmlContent 
+                : (File.Exists(value.FullFilePath) ? File.ReadAllText(value.FullFilePath) : string.Empty);
+
+            var matches = Regex.Matches(html, @"\bid\s*=\s*[""']([^""']+)[""']", RegexOptions.IgnoreCase);
+            foreach (Match m in matches)
+            {
+                string idVal = m.Groups[1].Value.Trim();
+                if (!string.IsNullOrEmpty(idVal) && !AvailableIdsInTargetChapter.Contains(idVal))
+                {
+                    AvailableIdsInTargetChapter.Add(idVal);
+                }
             }
         }
         // --- Управление главами ---
@@ -696,7 +750,7 @@ namespace Epublisher.ViewModels
                 : $"{Math.Max(1, sizeBytes / 1024)} KB";
         }
 
-
+        public string GetRelativeImagePath(BookResourceItem resource) => $"../Images/{Path.GetFileName(resource.FullFilePath)}";
         public async Task RenameImageResourceAsync(BookResourceItem resource, string newFileName)
         {
             if (string.IsNullOrWhiteSpace(newFileName)) return;

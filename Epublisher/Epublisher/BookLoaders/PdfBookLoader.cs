@@ -24,7 +24,6 @@ using UglyToad.PdfPig.Graphics.Core;
 using UglyToad.PdfPig.Graphics.Operations.TextState;
 using UglyToad.PdfPig.Parser.Parts;
 using UglyToad.PdfPig.Tokens;
-using static System.Net.Mime.MediaTypeNames;
 
 namespace Epublisher.BookLoaders
 {
@@ -65,6 +64,7 @@ namespace Epublisher.BookLoaders
             public bool CurrentChapterHasHeading { get; set; }
             public int LastHeadingPageNum { get; set; } = -1;
             public bool IsCollectingChapterTitle { get; set; }
+            public bool IsInsideToc { get; set; }
             public List<(int PageNum, string ImgFileName)> PendingFullPageImages { get; } = new();
 
             public PdfConversionState(string initialTitle)
@@ -80,6 +80,7 @@ namespace Epublisher.BookLoaders
                     CurrentChapterSb.Clear();
                     HasContentInCurrentChapter = false;
                     CurrentChapterHasHeading = false;
+                    IsInsideToc = false;
                 }
             }
 
@@ -548,7 +549,7 @@ namespace Epublisher.BookLoaders
     List<PageLayoutElement> elements, int pageNum, PdfConversionState state)
         {
             bool chapterStartedOnThisPage = false;
-
+            bool pageHasTocEntries = elements.Any(e => e.Html.Contains("pdf-toc-entry"));
             foreach (var el in elements)
             {
                 if (el.IsFullPageImage && !string.IsNullOrEmpty(el.ImageFileName))
@@ -561,12 +562,14 @@ namespace Epublisher.BookLoaders
 
                 if (el.IsHeading)
                 {
-                    if (!chapterStartedOnThisPage && state.HasContentInCurrentChapter && state.CurrentChapterHasHeading && isDifferentPageFromLastHeading)
+                    if (!chapterStartedOnThisPage && state.HasContentInCurrentChapter && state.CurrentChapterHasHeading &&
+                        isDifferentPageFromLastHeading && !(state.IsInsideToc && pageHasTocEntries))
                     {
                         state.FlushCurrentChapter();
                         state.CurrentChapterTitle = el.ChapterTitleCandidate ?? $"Section {state.Chapters.Count + 1}";
                         state.IsCollectingChapterTitle = true;
                     }
+                    state.IsInsideToc = pageHasTocEntries;
 
                     if (state.PendingFullPageImages.Count > 0)
                     {
@@ -766,7 +769,11 @@ namespace Epublisher.BookLoaders
                             htmlSb.Append($"</{activeTag}>");
                             activeTag = string.Empty;
                         }
-                        plainSb.Append(' ');
+                        if (gap > normalSize * 2.5 && char.IsDigit(letter.Value, 0))
+                            plainSb.Append(" ... ");
+                        else
+                            plainSb.Append(' ');
+
                         htmlSb.Append(' ');
                     }
                 }
@@ -885,12 +892,46 @@ namespace Epublisher.BookLoaders
                 @"<p\s+class=""pdf-toc-entry""\s+data-toc-target=""([^""]+)"">([\s\S]*?)</p>",
                 RegexOptions.IgnoreCase);
 
+            var headingTagRegex = new Regex(
+                @"<(h[1-4])(\b[^>]*)>([\s\S]*?)</\1>",
+                RegexOptions.IgnoreCase);
+
             static string NormalizeAlphaNumeric(string text)
             {
                 string noTags = Regex.Replace(text, "<[^>]+>", " ");
                 string decoded = WebUtility.HtmlDecode(noTags);
                 return Regex.Replace(decoded, @"[^\p{L}\p{N}]", string.Empty).ToLowerInvariant();
             }
+
+            static string StripLeadingDigits(string norm) =>
+                Regex.Replace(norm, @"^\d+", string.Empty);
+
+            static bool IsTitleMatch(string normHeading, string normTarget)
+            {
+                if (string.IsNullOrEmpty(normHeading) || string.IsNullOrEmpty(normTarget))
+                    return false;
+
+                if (normHeading == normTarget)
+                    return true;
+
+                // Match when TOC has a leading chapter number ("1 What is Modern C++?") and body heading doesn't ("What is Modern C++?")
+                string headingNoNum = StripLeadingDigits(normHeading);
+                string targetNoNum = StripLeadingDigits(normTarget);
+                if (headingNoNum.Length >= 4 && headingNoNum == targetNoNum)
+                    return true;
+
+                if (Math.Min(normHeading.Length, normTarget.Length) >= 4)
+                {
+                    if (normHeading.StartsWith(normTarget, StringComparison.Ordinal) && !char.IsDigit(normHeading[normTarget.Length]))
+                        return true;
+                    if (normTarget.StartsWith(normHeading, StringComparison.Ordinal) && !char.IsDigit(normTarget[normHeading.Length]))
+                        return true;
+                }
+
+                return false;
+            }
+
+            int tocPageCount = 0;
 
             for (int cIdx = 0; cIdx < chapters.Count; cIdx++)
             {
@@ -905,55 +946,91 @@ namespace Epublisher.BookLoaders
                 listItemsSb.AppendLine("<nav epub:type=\"toc\">");
                 listItemsSb.AppendLine("  <ol style=\"list-style: none;\">");
 
+                int anchorCounter = 1;
+
                 foreach (Match match in matches)
                 {
                     string rawTarget = WebUtility.HtmlDecode(match.Groups[1].Value).Trim();
                     string cleanDisplay = Regex.Replace(match.Groups[2].Value, "<[^>]+>", string.Empty).Trim();
                     string normTarget = NormalizeAlphaNumeric(rawTarget);
 
-                    int matchedChapterIdx = -1;
+                    string? resolvedHref = null;
+
                     if (!string.IsNullOrEmpty(normTarget))
                     {
+                        // 1. Check chapter titles (links to top of chapter file)
                         for (int i = 0; i < chapters.Count; i++)
                         {
                             if (i == cIdx) continue;
                             string normChapTitle = NormalizeAlphaNumeric(chapters[i].Title);
-                            if (string.IsNullOrEmpty(normChapTitle)) continue;
 
-                            bool exact = normChapTitle == normTarget;
-                            bool prefixMatch = false;
-
-                            if (!exact && Math.Min(normChapTitle.Length, normTarget.Length) >= 4)
+                            if (IsTitleMatch(normChapTitle, normTarget))
                             {
-                                if (normChapTitle.StartsWith(normTarget, StringComparison.Ordinal))
-                                {
-                                    // Ensure the next character isn't a digit (so "глава1" doesn't match "глава10")
-                                    char nextChar = normChapTitle[normTarget.Length];
-                                    prefixMatch = !char.IsDigit(nextChar);
-                                }
-                                else if (normTarget.StartsWith(normChapTitle, StringComparison.Ordinal))
-                                {
-                                    char nextChar = normTarget[normChapTitle.Length];
-                                    prefixMatch = !char.IsDigit(nextChar);
-                                }
-                            }
-
-                            if (exact || prefixMatch)
-                            {
-                                matchedChapterIdx = i;
+                                resolvedHref = !string.IsNullOrWhiteSpace(chapters[i].CustomFileName)
+                                    ? chapters[i].CustomFileName!
+                                    : $"ch{i + 1:D3}.xhtml";
                                 break;
+                            }
+                        }
+
+                        // 2. Check inner <h1>-<h4> headings inside chapters and link with #id
+                        if (resolvedHref == null)
+                        {
+                            for (int i = 0; i < chapters.Count; i++)
+                            {
+                                if (i == cIdx) continue;
+                                string body = chapters[i].HtmlBodyContent;
+                                bool foundInner = false;
+
+                                string updatedChapBody = headingTagRegex.Replace(body, hMatch =>
+                                {
+                                    if (foundInner) return hMatch.Value;
+
+                                    string normInner = NormalizeAlphaNumeric(hMatch.Groups[3].Value);
+                                    if (!IsTitleMatch(normInner, normTarget))
+                                        return hMatch.Value;
+
+                                    foundInner = true;
+                                    string tag = hMatch.Groups[1].Value;
+                                    string attrs = hMatch.Groups[2].Value;
+                                    string innerHtml = hMatch.Groups[3].Value;
+
+                                    var existingIdMatch = Regex.Match(attrs, @"\bid\s*=\s*[""']([^""']+)[""']", RegexOptions.IgnoreCase);
+                                    string anchorId;
+                                    string newAttrs;
+
+                                    if (existingIdMatch.Success)
+                                    {
+                                        anchorId = existingIdMatch.Groups[1].Value;
+                                        newAttrs = attrs;
+                                    }
+                                    else
+                                    {
+                                        anchorId = $"toc-sec-{anchorCounter++}";
+                                        newAttrs = $"{attrs} id=\"{anchorId}\"";
+                                    }
+
+                                    string fileHref = !string.IsNullOrWhiteSpace(chapters[i].CustomFileName)
+                                        ? chapters[i].CustomFileName!
+                                        : $"ch{i + 1:D3}.xhtml";
+
+                                    resolvedHref = $"{fileHref}#{anchorId}";
+                                    return $"<{tag}{newAttrs}>{innerHtml}</{tag}>";
+                                });
+
+                                if (foundInner)
+                                {
+                                    chapters[i] = new EpubChapterDraft(chapters[i].Title, updatedChapBody, chapters[i].CustomFileName);
+                                    break;
+                                }
                             }
                         }
                     }
 
                     string encodedDisplay = WebUtility.HtmlEncode(cleanDisplay);
-                    if (matchedChapterIdx >= 0)
+                    if (!string.IsNullOrEmpty(resolvedHref))
                     {
-                        string targetFile = !string.IsNullOrWhiteSpace(chapters[matchedChapterIdx].CustomFileName)
-                            ? chapters[matchedChapterIdx].CustomFileName!
-                            : $"ch{matchedChapterIdx + 1:D3}.xhtml";
-
-                        listItemsSb.AppendLine($"    <li style=\"margin: 0.35em 0;\"><a href=\"{targetFile}\">{encodedDisplay}</a></li>");
+                        listItemsSb.AppendLine($"    <li style=\"margin: 0.35em 0;\"><a href=\"{resolvedHref}\">{encodedDisplay}</a></li>");
                     }
                     else
                     {
@@ -964,8 +1041,15 @@ namespace Epublisher.BookLoaders
                 listItemsSb.AppendLine("  </ol>");
                 listItemsSb.AppendLine("</nav>");
 
-                string withoutOldEntries = tocEntryRegex.Replace(chapter.HtmlBodyContent, string.Empty).Trim();
-                chapters[cIdx] = new EpubChapterDraft(chapter.Title, $"{withoutOldEntries}\n{listItemsSb}".Trim(), "toc_page.xhtml");
+                int firstMatchIdx = matches[0].Index;
+                string beforeToc = chapter.HtmlBodyContent[..firstMatchIdx];
+                string afterToc = tocEntryRegex.Replace(chapter.HtmlBodyContent[firstMatchIdx..], string.Empty);
+
+                string updatedBody = $"{beforeToc}\n{listItemsSb}\n{afterToc}".Trim();
+                string tocFileName = tocPageCount == 0 ? "toc_page.xhtml" : $"toc_page_{tocPageCount + 1}.xhtml";
+                tocPageCount++;
+
+                chapters[cIdx] = new EpubChapterDraft(chapter.Title, updatedBody, tocFileName);
             }
         }
 

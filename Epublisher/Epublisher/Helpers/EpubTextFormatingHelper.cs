@@ -1,13 +1,15 @@
 ﻿using Epublisher.DataEntities;
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Epublisher.Helpers
 {
     internal readonly record struct TextFormatResult(string UpdatedText, int NewSelectionStart, int NewSelectionEnd);
-
+    public enum LinkWrapperStyle { Plain, Subscript, Superscript }
     internal static class EpubTextFormatingHelper
     {
         public static TextFormatResult ApplyBold(string text, int selStart, int selEnd) =>
@@ -139,19 +141,17 @@ namespace Epublisher.Helpers
 
             return InsertAtCursor(text, cursorPos, imgHtml);
         }
-
         private static TextFormatResult ToggleWrapSelection(
-            string text, int selStart, int selEnd, string openTag, string closeTag)
+    string text, int selStart, int selEnd, string openTag, string closeTag)
         {
             text ??= string.Empty;
             int start = Math.Clamp(Math.Min(selStart, selEnd), 0, text.Length);
             int end = Math.Clamp(Math.Max(selStart, selEnd), 0, text.Length);
 
-            // Если текст НЕ выделен — ничего не вставляем и не меняем
             if (start == end)
                 return new TextFormatResult(text, start, end);
 
-            // 1. Если теги уже стоят прямо СНАРУЖИ выделенного текста -> снимаем их
+            // 1. Tags are right OUTSIDE the single-line selection -> remove them
             if (start >= openTag.Length &&
                 end + closeTag.Length <= text.Length &&
                 text.AsSpan(start - openTag.Length, openTag.Length).Equals(openTag, StringComparison.OrdinalIgnoreCase) &&
@@ -161,15 +161,14 @@ namespace Epublisher.Helpers
                     .Remove(end, closeTag.Length)
                     .Remove(start - openTag.Length, openTag.Length);
 
-                int newStart = start - openTag.Length;
-                int newEnd = end - openTag.Length;
-                return new TextFormatResult(unwrapped, newStart, newEnd);
+                return new TextFormatResult(unwrapped, start - openTag.Length, end - openTag.Length);
             }
 
             string selected = text.Substring(start, end - start);
 
-            // 2. Если пользователь выделил текст ВМЕСТЕ с тегами -> убираем теги
-            if (selected.StartsWith(openTag, StringComparison.OrdinalIgnoreCase) &&
+            // 2. Single-line selection already includes tags -> remove them
+            if (!selected.Contains('\n') &&
+                selected.StartsWith(openTag, StringComparison.OrdinalIgnoreCase) &&
                 selected.EndsWith(closeTag, StringComparison.OrdinalIgnoreCase) &&
                 selected.Length >= openTag.Length + closeTag.Length)
             {
@@ -178,14 +177,44 @@ namespace Epublisher.Helpers
                 return new TextFormatResult(updated, start, start + innerText.Length);
             }
 
-            // 3. Обрамляем выделенный текст тегами
-            string replacement = $"{openTag}{selected}{closeTag}";
-            string wrapped = text.Remove(start, end - start).Insert(start, replacement);
-            int wrappedStart = start + openTag.Length;
-            int wrappedEnd = wrappedStart + selected.Length;
+            // 3. Wrap (or unwrap if already wrapped) EACH non-empty line in the selection
+            string newline = selected.Contains("\r\n") ? "\r\n" : "\n";
+            string[] lines = selected.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
 
-            return new TextFormatResult(wrapped, wrappedStart, wrappedEnd);
+            bool allNonEmptyWrapped = lines
+                .Where(l => !string.IsNullOrWhiteSpace(l))
+                .All(l => l.Trim().StartsWith(openTag, StringComparison.OrdinalIgnoreCase) &&
+                          l.Trim().EndsWith(closeTag, StringComparison.OrdinalIgnoreCase));
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                if (string.IsNullOrWhiteSpace(line)) continue;
+
+                string trimmed = line.Trim();
+                int leadCount = line.Length - line.TrimStart().Length;
+                int trailCount = line.Length - line.TrimEnd().Length;
+                string lead = line.Substring(0, leadCount);
+                string trail = trailCount > 0 ? line.Substring(line.Length - trailCount) : string.Empty;
+
+                if (allNonEmptyWrapped)
+                {
+                    string inner = trimmed.Substring(openTag.Length, trimmed.Length - openTag.Length - closeTag.Length);
+                    lines[i] = $"{lead}{inner}{trail}";
+                }
+                else if (!trimmed.StartsWith(openTag, StringComparison.OrdinalIgnoreCase) ||
+                         !trimmed.EndsWith(closeTag, StringComparison.OrdinalIgnoreCase))
+                {
+                    lines[i] = $"{lead}{openTag}{trimmed}{closeTag}{trail}";
+                }
+            }
+
+            string replacement = string.Join(newline, lines);
+            string finalResult = text.Remove(start, end - start).Insert(start, replacement);
+
+            return new TextFormatResult(finalResult, start, start + replacement.Length);
         }
+
         public static TextFormatResult ApplyCustomRule(string text, int selStart, int selEnd, CustomHtmlRule rule)
         {
             if (string.IsNullOrWhiteSpace(rule.CloseTag))
@@ -204,6 +233,89 @@ namespace Epublisher.Helpers
 
             return new TextFormatResult(updated, newCursor, newCursor);
         }
+        public static TextFormatResult InsertFormattedLink(
+            string text,
+            int selStart,
+            int selEnd,
+            string targetHref,
+            string? elementId,
+            string? customLabel,
+            string fallbackTitle,
+            LinkWrapperStyle wrapperStyle)
+        {
+            int start = Math.Clamp(Math.Min(selStart, selEnd), 0, text.Length);
+            int end = Math.Clamp(Math.Max(selStart, selEnd), 0, text.Length);
+
+            string fullHref = !string.IsNullOrWhiteSpace(elementId)
+                ? $"{targetHref}#{elementId}"
+                : targetHref;
+
+            string selectedText = start < end ? text.Substring(start, end - start) : string.Empty;
+            string rawLabel = !string.IsNullOrWhiteSpace(customLabel)
+                ? customLabel
+                : (!string.IsNullOrWhiteSpace(selectedText) ? selectedText : fallbackTitle);
+
+            string encodedLabel = WebUtility.HtmlEncode(rawLabel);
+            string anchor = $"<a href=\"{fullHref}\">{encodedLabel}</a>";
+
+            string finalTag = wrapperStyle switch
+            {
+                LinkWrapperStyle.Subscript => $"<sub>{anchor}</sub>",
+                LinkWrapperStyle.Superscript => $"<sup>{anchor}</sup>",
+                _ => anchor
+            };
+
+            string updated = text.Remove(start, end - start).Insert(start, finalTag);
+            int newPos = start + finalTag.Length;
+
+            return new TextFormatResult(updated, newPos, newPos);
+        }
+
+        public static TextFormatResult InsertAnchorMark(string text, int selStart, int selEnd, string rawId)
+        {
+            string cleanId = Regex.Replace(rawId.Trim(), @"[^A-Za-z0-9_\-:.]", "_");
+            if (string.IsNullOrEmpty(cleanId))
+                return new TextFormatResult(text, selStart, selEnd);
+
+            int start = Math.Clamp(Math.Min(selStart, selEnd), 0, text.Length);
+            int end = Math.Clamp(Math.Max(selStart, selEnd), 0, text.Length);
+
+            // Find the line bounds around the caret/selection
+            int lineStart = start > 0 ? text.LastIndexOf('\n', start - 1) + 1 : 0;
+            int lineEnd = text.IndexOf('\n', end);
+            if (lineEnd < 0) lineEnd = text.Length;
+
+            string line = text.Substring(lineStart, lineEnd - lineStart);
+            string trimmedLine = line.Trim();
+
+            // Case 1: Line starts with an HTML element tag (e.g. <p>...</p>, <h2>...</h2>, <div>...)
+            var tagMatch = Regex.Match(line, @"^(\s*<([a-zA-Z][a-zA-Z0-9]*)\b)([^>]*)(>)");
+            if (tagMatch.Success)
+            {
+                string prefix = tagMatch.Groups[1].Value;
+                string attrs = tagMatch.Groups[3].Value;
+                string closeBracket = tagMatch.Groups[4].Value;
+
+                string newAttrs = Regex.IsMatch(attrs, @"\bid\s*=\s*[""'][^""']*[""']", RegexOptions.IgnoreCase)
+                    ? Regex.Replace(attrs, @"\bid\s*=\s*[""'][^""']*[""']", $"id=\"{cleanId}\"", RegexOptions.IgnoreCase)
+                    : $"{attrs} id=\"{cleanId}\"";
+
+                string updatedLine = $"{prefix}{newAttrs}{closeBracket}{line.Substring(tagMatch.Length)}";
+                string updatedText = text.Remove(lineStart, line.Length).Insert(lineStart, updatedLine);
+                int newPos = lineStart + updatedLine.Length;
+                return new TextFormatResult(updatedText, newPos, newPos);
+            }
+
+            // Case 2: Plain unwrapped text on the line -> wrap line in <p id="...">...</p>
+            string indent = line.Substring(0, line.Length - line.TrimStart().Length);
+            string content = trimmedLine.Length > 0 ? trimmedLine : (start < end ? text.Substring(start, end - start) : string.Empty);
+            string wrappedLine = $"{indent}<p id=\"{cleanId}\">{content}</p>";
+
+            string finalResult = text.Remove(lineStart, line.Length).Insert(lineStart, wrappedLine);
+            int afterPos = lineStart + wrappedLine.Length;
+            return new TextFormatResult(finalResult, afterPos, afterPos);
+        }
+
         public static string FormatHtml(string rawHtml)
         {
             if (string.IsNullOrWhiteSpace(rawHtml))

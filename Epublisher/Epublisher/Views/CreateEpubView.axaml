@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:Epublisher.ViewModels"
              xmlns:models="using:Epublisher.DataEntities"
+             xmlns:h="using:Epublisher.Helpers"
              x:Class="Epublisher.Views.CreateEpubView"
              x:DataType="vm:CreateEpubViewModel"
              Header="{Binding BookTitle}">
@@ -113,7 +114,7 @@
     <!-- 2. ЦЕНТРАЛЬНАЯ КОЛОНКА: Редактор главы или CSS -->
     <TabControl Grid.Column="2" SelectedIndex="{Binding ActiveEditorTabIndex, Mode=TwoWay}">
         <TabItem Header="{DynamicResource Editor.ChapterTabHeader}">
-            <Grid RowDefinitions="Auto, Auto, Auto, Auto, Auto, *">
+            <Grid RowDefinitions="Auto, Auto, Auto, Auto, *">
     <!-- Строка 0: Название главы и имя файла -->
     <Grid Grid.Row="0" ColumnDefinitions="*, Auto" ColumnSpacing="8" Margin="8,8,8,4">
         <TextBox Grid.Column="0"
@@ -165,7 +166,37 @@
         <Button Content="{DynamicResource Editor.InsertBottomTextButton}" Click="OnInsertBottomTextClick" Margin="0,0,4,4" Padding="8,4"
                 ToolTip.Tip="{DynamicResource Editor.InsertBottomTextTooltip}" />
         <Button Content="{DynamicResource Editor.InsertPageBreakButton}" Click="OnInsertPageBreakClick" Margin="0,0,4,4" Padding="8,4" />
-        <Button Content="{DynamicResource Editor.InsertImageButton}" Click="OnInsertImageClick" Margin="0,0,4,4" Padding="8,4" />
+        
+    <Button Content="{DynamicResource Editor.InsertLinkButton}"
+        Click="OnOpenLinkPopupClick"
+        Margin="8,2,8,4"
+        Padding="10,4" />
+        <Button Content="{DynamicResource Editor.InsertImageButton}" Margin="0,0,4,4" Padding="8,4">
+    <Button.Flyout>
+        <Flyout Placement="BottomEdgeAlignedLeft">
+            <StackPanel Width="240" Spacing="8">
+                <Button Content="{DynamicResource Editor.InsertImageFromFile}"
+                        Click="OnInsertImageFromFileClick"
+                        HorizontalAlignment="Stretch" />
+
+                <Separator />
+
+                <TextBlock Text="{DynamicResource Editor.OrSelectFromResources}"
+                           FontSize="12" Opacity="0.8" />
+
+                <ListBox ItemsSource="{Binding ImageResources}"
+                         MaxHeight="180"
+                         SelectionChanged="OnInsertExistingResourceImageChanged">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </StackPanel>
+        </Flyout>
+    </Button.Flyout>
+</Button>
         <Button Content="{DynamicResource Editor.BeautifyHtmlButton}" Click="OnFormatHtmlClick" Margin="0,0,4,4" Padding="8,4"
         ToolTip.Tip="{DynamicResource Editor.BeautifyHtmlTooltip}" />
         <StackPanel Orientation="Horizontal">
@@ -186,28 +217,8 @@
         Padding="8,4" />
             </StackPanel>
     </WrapPanel>
-
-    <!-- Строка 2: Инструмент вставки ссылки в оглавление / текст -->
-    <Grid Grid.Row="2" ColumnDefinitions="Auto, *, Auto" ColumnSpacing="6" Margin="8,2,8,4">
-        <TextBlock Grid.Column="0" Text="{DynamicResource Editor.LinkTargetLabel}" VerticalAlignment="Center" FontSize="12" Opacity="0.8" />
-        <ComboBox Grid.Column="1"
-                  ItemsSource="{Binding Chapters}"
-                  SelectedItem="{Binding TargetChapterForLink, Mode=TwoWay}"
-                  HorizontalAlignment="Stretch"
-                  PlaceholderText="{DynamicResource Editor.SelectChapterPlaceholder}">
-            <ComboBox.ItemTemplate>
-                <DataTemplate x:DataType="models:EditableChapterItem">
-                    <TextBlock Text="{Binding Title}" />
-                </DataTemplate>
-            </ComboBox.ItemTemplate>
-        </ComboBox>
-        <Button Grid.Column="2"
-                Content="{DynamicResource Editor.InsertLinkButton}"
-                Click="OnInsertChapterLinkClick"
-                Padding="10,4" />
-    </Grid>
-                <!-- Строка 3: Быстрый поиск по коду главы -->
-<Grid Grid.Row="3" ColumnDefinitions="*, Auto, Auto, Auto" ColumnSpacing="4" Margin="8,2,8,2">
+                <!-- Строка 2: Быстрый поиск по коду главы -->
+<Grid Grid.Row="2" ColumnDefinitions="*, Auto, Auto, Auto" ColumnSpacing="4" Margin="8,2,8,2">
             <TextBox Grid.Column="0"
                      x:Name="ChapterSearchBox"
                      AcceptsReturn="True"
@@ -235,8 +246,8 @@
                     ToolTip.Tip="{DynamicResource Editor.FindNextTooltip}" />
         </Grid>
 
-         <!-- Строка 4: Замена текста -->
-        <Grid Grid.Row="4" ColumnDefinitions="*, Auto, Auto" ColumnSpacing="4" Margin="8,2,8,4">
+         <!-- Строка 3: Замена текста -->
+        <Grid Grid.Row="3" ColumnDefinitions="*, Auto, Auto" ColumnSpacing="4" Margin="8,2,8,4">
             <TextBox Grid.Column="0"
                      x:Name="ChapterReplaceBox"
                      PlaceholderText="{DynamicResource Editor.ReplaceWithPlaceholder}"
@@ -254,8 +265,8 @@
                     Click="OnReplaceAllClick" />
         </Grid>
 
-         <!-- Строка 5: текстовый редактор -->
-        <TextBox Grid.Row="5"
+         <!-- Строка 4: текстовый редактор -->
+        <TextBox Grid.Row="4"
                  x:Name="ChapterEditorBox"
                  Text="{Binding ChapterHtmlContent, Mode=TwoWay}"
                  AcceptsReturn="True"
@@ -306,14 +317,20 @@
         </TabItem>
         <TabItem Header="{DynamicResource Editor.ResourcesTabHeader}">
     <DockPanel Margin="8">
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="*, *" ColumnSpacing="8" Margin="0,0,0,8">
-            <Button Grid.Column="0"
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*, *, *" ColumnSpacing="8" Margin="0,0,0,8">
+            <Button Grid.Column="0" 
+                    Content="{DynamicResource Editor.AddResourceImageButton}"
+                    Click="OnAddResourceImageClick"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center"
+                    Padding="8,6"/>
+            <Button Grid.Column="1"
                     Click="OnAddFontClick"
                     Content="{DynamicResource Editor.AddFontButton}"
                     HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Center"
                     Padding="8,6" />
-            <Button Grid.Column="1"
+            <Button Grid.Column="2"
                     Command="{Binding DeleteUnusedResourcesCommand}"
                     Content="{DynamicResource Editor.DeleteUnusedButton}"
                     HorizontalAlignment="Stretch"
@@ -459,8 +476,105 @@
 
     <NativeWebView Grid.Row="1"
                       x:Name="PreviewWebView"
-                      Source="{Binding PreviewUri}" />
+                      Source="{Binding PreviewUri}" 
+                      IsVisible="{Binding !IsLinkPopupOpen}"/>
 </Grid>
 </Grid>
+      <Border Background="#77000000"
+              Grid.RowSpan="6"
+            IsVisible="{Binding IsLinkPopupOpen}"
+            ZIndex="100">
+    <Border  MaxWidth="420"
+        Margin="16"
+        HorizontalAlignment="Stretch"
+        VerticalAlignment="Center"
+        Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+        BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+        BorderThickness="1"
+        CornerRadius="8"
+        Padding="16">
+        <StackPanel Spacing="12">
+            <TextBlock Text="{DynamicResource Editor.LinkDialogTitle}"
+                       FontSize="16" FontWeight="SemiBold" />
+
+            <!-- 1. Create Anchor Mark (id) at Cursor in Current Chapter -->
+            <Border BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                    BorderThickness="1" CornerRadius="4" Padding="8">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="{DynamicResource Editor.CreateAnchorHeader}"
+                               FontSize="12" FontWeight="SemiBold" />
+                    <Grid ColumnDefinitions="*, Auto" ColumnSpacing="6">
+                        <TextBox Grid.Column="0"
+                                 Text="{Binding CustomAnchorIdToCreate, Mode=TwoWay}"
+                                 PlaceholderText="e.g. fn-1 or note_2" />
+                        <Button Grid.Column="1"
+                                Content="{DynamicResource Editor.InsertAnchorButton}"
+                                Click="OnCreateAnchorMarkClick"
+                                Padding="10,4" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 2. Target Chapter Selection -->
+            <StackPanel Spacing="4">
+                <TextBlock Text="{DynamicResource Editor.LinkTargetLabel}" FontSize="12" />
+                <ComboBox ItemsSource="{Binding Chapters}"
+                          SelectedItem="{Binding LinkTargetChapter, Mode=TwoWay}"
+                          HorizontalAlignment="Stretch"
+                          PlaceholderText="{DynamicResource Editor.SelectChapterPlaceholder}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="models:EditableChapterItem">
+                            <TextBlock Text="{Binding Title}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </StackPanel>
+
+            <!-- 3. Optional Element ID inside Target Chapter -->
+            <StackPanel Spacing="4">
+                <Grid ColumnDefinitions="*, Auto">
+                    <TextBlock Text="{DynamicResource Editor.TargetElementIdLabel}" FontSize="12" />
+                    <Button Grid.Column="1" Content="✕" FontSize="10" Padding="4,0"
+                            Click="OnClearSelectedElementIdClick"
+                            IsVisible="{Binding SelectedTargetElementId, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </Grid>
+                <ComboBox ItemsSource="{Binding AvailableIdsInTargetChapter}"
+                          SelectedItem="{Binding SelectedTargetElementId, Mode=TwoWay}"
+                          HorizontalAlignment="Stretch"
+                          PlaceholderText="{DynamicResource Editor.WholeChapterPlaceholder}" />
+            </StackPanel>
+
+            <!-- 4. Link Display Text -->
+            <StackPanel Spacing="4">
+                <TextBlock Text="{DynamicResource Editor.LinkTextLabel}" FontSize="12" />
+                <TextBox Text="{Binding LinkDisplayText, Mode=TwoWay}"
+                         PlaceholderText="{DynamicResource Editor.LinkTextWatermark}" />
+            </StackPanel>
+
+            <!-- 5. Link Wrapper Style (<a>, <sub><a>, <sup><a>) -->
+            <StackPanel Spacing="4">
+                <TextBlock Text="{DynamicResource Editor.LinkFormatLabel}" FontSize="12" />
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <RadioButton GroupName="LinkStyleGroup" Content="&lt;a&gt;" IsChecked="{Binding IsPlainLink, Mode=TwoWay}" />
+                    <RadioButton GroupName="LinkStyleGroup" Content="&lt;sub&gt;&lt;a&gt;" IsChecked="{Binding IsSubLink, Mode=TwoWay}" />
+                    <RadioButton GroupName="LinkStyleGroup" Content="&lt;sup&gt;&lt;a&gt;" IsChecked="{Binding IsSupLink, Mode=TwoWay}" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Dialog Actions -->
+            <Grid ColumnDefinitions="*, Auto, Auto" ColumnSpacing="8" Margin="0,6,0,0">
+                <Button Grid.Column="1"
+                        Content="{DynamicResource Editor.CancelButton}"
+                        Click="OnCloseLinkPopupClick"
+                        Padding="12,6" />
+                <Button Grid.Column="2"
+                        Content="{DynamicResource Editor.InsertLinkButton}"
+                        Click="OnConfirmInsertLinkClick"
+                        Classes="accent"
+                        Padding="12,6" />
+            </Grid>
+        </StackPanel>
+    </Border>
+</Border>
   </Grid>
 </ContentPage>
