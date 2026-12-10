@@ -43,12 +43,7 @@ jobs:
 
       - name: Publish Desktop (${{ matrix.rid }})
         run: |
-          dotnet publish Epublisher/Epublisher.Desktop/Epublisher.Desktop.csproj \
-            -c Release \
-            -r ${{ matrix.rid }} \
-            --self-contained true \
-            -p:PublishSingleFile=true \
-            -o ./publish/${{ matrix.rid }}
+          dotnet publish Epublisher/Epublisher.Desktop/Epublisher.Desktop.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./publish/${{ matrix.rid }}
 
       - name: Package Archive (Windows)
         if: matrix.archive_ext == 'zip'
