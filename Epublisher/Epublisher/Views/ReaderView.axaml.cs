@@ -23,6 +23,7 @@ namespace Epublisher.Views
         public ReaderView()
         {
             InitializeComponent();
+            AppServices.ConfigureAndroidWebView(EpubWebView);
             double savedScale = App.Services.Settings.GetProperty<double>("Reader.FontScale", 100.0);
             _fontScale = savedScale >= 70.0 && savedScale <= 200.0 ? savedScale : 100.0;
             _progressSaveTimer = new DispatcherTimer
@@ -48,16 +49,6 @@ namespace Epublisher.Views
                     _progressSaveTimer?.Start();
                 }
             };
-            EpubWebView.AdapterCreated += (_, args) =>
-            {
-            #if ANDROID
-            if (args.Adapter?.PlatformView is Android.Webkit.WebView androidWebView)
-            {
-                androidWebView.Settings.AllowFileAccess = true;
-                androidWebView.Settings.AllowFileAccessFromFileURLs = true;
-            }
-            #endif
-            };
         }
         private async void OnAppThemeChanged(object? sender, EventArgs e)
         {
@@ -80,7 +71,7 @@ namespace Epublisher.Views
                 await CaptureAndSaveScrollProgressAsync();
             }
             _isPageLoaded = false;
-            EpubWebView.Source = null;
+            EpubWebView.Source = new Uri("about:blank");
             base.OnUnloaded(e);
         }
         private async Task ApplyReaderMaxWidthAsync(double widthPx)

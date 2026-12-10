@@ -1,4 +1,5 @@
-﻿using Epublisher.BookLoaders;
+﻿using Avalonia.Controls;
+using Epublisher.BookLoaders;
 using Epublisher.Exceptions;
 using Epublisher.Interfaces;
 using Epublisher.Loggers;
@@ -16,6 +17,7 @@ namespace Epublisher
 {
     public sealed class AppServices
     {
+        public static Action<NativeWebView>? PlatformWebViewConfigurator { get; set; }
         public SettingsManager Settings { get; }
         public LocalizationManager Localization { get; }
         public ThemeManager Theme { get; }
@@ -77,6 +79,16 @@ namespace Epublisher
             LogManager.Instance.AddRule((JsonException ex, LogLevel level, ILogger log) => { log.Log(level, ex, "Invalid JSON"); }, LogLevel.Warning, logger);
             LogManager.Instance.AddRule((NotSupportedException ex, LogLevel level, ILogger log) => { log.Log(level, ex, "Not supported"); }, LogLevel.Warning, logger);
             LogManager.Instance.AddRule((PdfImageExtractionException ex, LogLevel level, ILogger log) => { log.Log(level, ex, "Unable to exctract image from pdf"); }, LogLevel.Debug, logger);
+            LogManager.Instance.AddRule((InvalidOperationException ex, LogLevel level, ILogger log) => { log.Log(level, ex, "Invalid operation call"); }, LogLevel.Debug, logger);
+        }
+        public static string ToPlatformWebViewUrl(string localFilePath)
+        {
+            return new Uri(localFilePath, UriKind.Absolute).AbsoluteUri;
+        }
+
+        public static void ConfigureAndroidWebView(NativeWebView webView)
+        {
+            PlatformWebViewConfigurator?.Invoke(webView);
         }
     }
 }

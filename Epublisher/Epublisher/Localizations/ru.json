@@ -29,7 +29,7 @@
     "Editor.MoveChapterDownTooltip": "Переместить вниз",
     "Editor.DeleteChapterTooltip": "Удалить главу",
     "Editor.ChapterTabHeader": "Текст главы",
-    "Editor.CssTabHeader": "Стили (CSS)",
+    "Editor.CssTabHeader": "Стили",
     "Editor.ChapterTitlePlaceholder": "Заголовок главы в оглавлении",
     "Editor.FormatBoldTooltip": "Жирный (Ctrl+B)",
     "Editor.FormatItalicTooltip": "Курсив (Ctrl+I)",
@@ -84,6 +84,9 @@
     "Editor.LinkTextWatermark": "Пусто — использовать название главы",
     "Editor.LinkFormatLabel": "Формат ссылки",
     "Editor.CancelButton": "Отмена",
+    "Editor.ChaptersTab": "Главы",
+    "Editor.TextTab": "Редактор",
+    "Editor.PreviewTab": "Предпросмотр",
     "Reader.DecreaseWidth": "Уменьшить ширину страницы",
     "Reader.IncreaseWidth": "Увеличить ширину страницы",
     "Settings.Title": "Настройки",
@@ -112,6 +115,7 @@
     "Settings.DeleteTooltip": "Удалить",
     "Theme.System": "Системная",
     "Theme.Dark": "Тёмная",
-    "Theme.Light": "Светлая"
+    "Theme.Light": "Светлая",
+    "Warning.UnableGetWebViewHandler": "Не удалось получить платформенный дескриптор WebView"
   }
 }

@@ -74,19 +74,16 @@ namespace Epublisher.ViewModels
             get => SelectedLinkWrapper == LinkWrapperStyle.Plain;
             set { if (value) SelectedLinkWrapper = LinkWrapperStyle.Plain; }
         }
-
         public bool IsSubLink
         {
             get => SelectedLinkWrapper == LinkWrapperStyle.Subscript;
             set { if (value) SelectedLinkWrapper = LinkWrapperStyle.Subscript; }
         }
-
         public bool IsSupLink
         {
             get => SelectedLinkWrapper == LinkWrapperStyle.Superscript;
             set { if (value) SelectedLinkWrapper = LinkWrapperStyle.Superscript; }
         }
-
 
         [ObservableProperty]
         private Uri? _previewUri;
@@ -95,6 +92,19 @@ namespace Epublisher.ViewModels
         private bool _isSaving;
         [ObservableProperty]
         private bool _isSingleChapterPreview;
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(IsChaptersPaneVisible))]
+        [NotifyPropertyChangedFor(nameof(IsEditorPaneVisible))]
+        [NotifyPropertyChangedFor(nameof(IsPreviewPaneVisible))]
+        private int _mobileActivePaneIndex = 1;
+        public bool IsChaptersPaneVisible => AdaptiveLayout.Current.IsWide || MobileActivePaneIndex == 0;
+        public bool IsEditorPaneVisible => AdaptiveLayout.Current.IsWide || MobileActivePaneIndex == 1;
+        public bool IsPreviewPaneVisible => AdaptiveLayout.Current.IsWide || MobileActivePaneIndex == 2;
+
+        // Grid placement: On Wide screens use columns 0, 2, 4 (with splitters at 1 and 3); on Compact screens use column 0 spanning all 5
+        public int EditorColumn => AdaptiveLayout.Current.IsCompact ? 0 : 2;
+        public int PreviewColumn => AdaptiveLayout.Current.IsCompact ? 0 : 4;
+        public int ActivePaneColumnSpan => AdaptiveLayout.Current.IsCompact ? 5 : 1;
 
         public event Action<int>? ScrollPreviewToChapterRequested;
 
@@ -122,6 +132,18 @@ namespace Epublisher.ViewModels
                 };
                 _ = CreateBlankBookAsync();
             }
+            AdaptiveLayout.Current.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(AdaptiveLayout.IsCompact))
+                {
+                    OnPropertyChanged(nameof(IsChaptersPaneVisible));
+                    OnPropertyChanged(nameof(IsEditorPaneVisible));
+                    OnPropertyChanged(nameof(IsPreviewPaneVisible));
+                    OnPropertyChanged(nameof(ActivePaneColumnSpan));
+                    OnPropertyChanged(nameof(EditorColumn));
+                    OnPropertyChanged(nameof(PreviewColumn));
+                }
+            };
         }
 
         partial void OnBookTitleChanged(string value) => ScheduleRebuildPreview();
@@ -322,6 +344,13 @@ namespace Epublisher.ViewModels
                 }
             }, token);
         }
+        
+        [RelayCommand]
+        private void SelectMobilePanel(string indexStr)
+        {
+            if (int.TryParse(indexStr, out int idx))
+                MobileActivePaneIndex = idx;
+        }
         [RelayCommand]
         private void ApplyFontToBody(BookResourceItem? font)
         {
@@ -493,7 +522,7 @@ namespace Epublisher.ViewModels
                 Book.HasUnsavedChanges = true;
                 await App.Services.RecentFiles.AddOrUpdateAsync(Book);
 
-                PreviewUri = new Uri(previewPath, UriKind.Absolute);
+                PreviewUri = new Uri(AppServices.ToPlatformWebViewUrl(previewPath));
                 PreviewHtmlRebuilt?.Invoke();
             }
             catch (Exception ex)

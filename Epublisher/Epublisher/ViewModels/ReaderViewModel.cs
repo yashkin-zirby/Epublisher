@@ -79,7 +79,7 @@ namespace Epublisher.ViewModels
 
                 await LoadChaptersFromEpubAsync(Book.InternalEpubPath);
 
-                ReaderSourceUri = new Uri(Book.ReaderHtmlPath, UriKind.Absolute);
+                ReaderSourceUri = new Uri(AppServices.ToPlatformWebViewUrl(Book.ReaderHtmlPath));
 
                 Book.LastMode = LastWorkMode.Reading;
                 await App.Services.RecentFiles.AddOrUpdateAsync(Book);

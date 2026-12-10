@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:Epublisher.ViewModels"
+             xmlns:h="using:Epublisher.Helpers"
              x:DataType="vm:ReaderViewModel"
              x:Class="Epublisher.Views.ReaderView"
              Header="{Binding BookTitle}">
@@ -18,7 +19,7 @@
                         ToolTip.Tip="{DynamicResource Reader.Contents}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <PathIcon Data="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z" Width="14" Height="14" />
-                        <TextBlock Text="{DynamicResource Reader.Contents}" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource Reader.Contents}" VerticalAlignment="Center" IsVisible="{Binding Source={x:Static h:AdaptiveLayout.Current}, Path=IsWide}"/>
                     </StackPanel>
                 </Button>
 
@@ -32,8 +33,10 @@
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
                     <Button Content="A-" Click="OnDecreaseFontClick" Padding="8,6" />
                     <Button Content="A+" Click="OnIncreaseFontClick" Padding="8,6" />
-                    <Button Content="↔-" Click="OnDecreaseWidthClick" Padding="8,6" ToolTip.Tip="{DynamicResource Reader.DecreaseWidth}" />
-    <Button Content="↔+" Click="OnIncreaseWidthClick" Padding="8,6" ToolTip.Tip="{DynamicResource Reader.IncreaseWidth}" />
+                    <Button Content="↔-" Click="OnDecreaseWidthClick" Padding="8,6" ToolTip.Tip="{DynamicResource Reader.DecreaseWidth}"
+                            IsVisible="{Binding Source={x:Static h:AdaptiveLayout.Current}, Path=IsWide}"/>
+                    <Button Content="↔+" Click="OnIncreaseWidthClick" Padding="8,6" ToolTip.Tip="{DynamicResource Reader.IncreaseWidth}" 
+                            IsVisible="{Binding Source={x:Static h:AdaptiveLayout.Current}, Path=IsWide}"/>
                 </StackPanel>
 
                 <Button Grid.Column="3"

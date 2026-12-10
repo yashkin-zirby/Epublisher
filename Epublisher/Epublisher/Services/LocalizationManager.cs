@@ -75,6 +75,18 @@ namespace Epublisher.Services
             }
             App.Services.Settings.SetProperty("UI.Language", isoCode);
         }
+        public static string GetAppResource(string key, string fallback)
+        {
+            if (Application.Current != null &&
+                Application.Current.TryGetResource(key, Application.Current.ActualThemeVariant, out var value) &&
+                value is string text &&
+                !string.IsNullOrWhiteSpace(text))
+            {
+                return text;
+            }
+
+            return fallback;
+        }
 
         public string LoadSavedLanguage()
         {

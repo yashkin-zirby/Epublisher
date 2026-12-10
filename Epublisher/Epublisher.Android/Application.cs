@@ -2,6 +2,7 @@
 using Android.Runtime;
 using Avalonia;
 using Avalonia.Android;
+using Epublisher.NativeServices;
 using System;
 
 namespace Epublisher.Android
@@ -14,8 +15,9 @@ namespace Epublisher.Android
         }
         public override void OnCreate()
         {
+            AndroidWebViewConfigurator.Register();
             base.OnCreate();
-
+            
             AndroidEnvironment.UnhandledExceptionRaiser += (sender, args) =>
             {
                 Services.LogManager.Instance.Log(args.Exception);
@@ -23,7 +25,7 @@ namespace Epublisher.Android
         }
         protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
         {
-            string androidPath = global::Android.App.Application.Context.FilesDir?.AbsolutePath
+            string androidPath = global::Android.App.Application.Context.GetExternalFilesDir(null)?.AbsolutePath
                          ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             App.InitServices(androidPath, new NativeServices.AndroidMessageAlerter());
             return base.CustomizeAppBuilder(builder)

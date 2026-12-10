@@ -2,7 +2,6 @@
 using Avalonia.Controls;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
-using Epublisher;
 using Epublisher.Contracts;
 using Epublisher.DataEntities;
 using Epublisher.Helpers;
@@ -13,7 +12,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
-
+namespace Epublisher.Services;
 public class ThemeManager
 {
     private readonly string _themesFolder;
@@ -95,9 +94,9 @@ public class ThemeManager
     {
         var result = new Dictionary<string, string>();
         string currentLang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
-        result.Add("System", GetAppResource("Theme.System", "System"));
-        result.Add("Dark", GetAppResource("Theme.Dark", "Dark"));
-        result.Add("Light", GetAppResource("Theme.Light", "Light"));
+        result.Add("System", LocalizationManager.GetAppResource("Theme.System", "System"));
+        result.Add("Dark", LocalizationManager.GetAppResource("Theme.Dark", "Dark"));
+        result.Add("Light", LocalizationManager.GetAppResource("Theme.Light", "Light"));
         foreach (var plugin in LoadedPlugins)
         {
             string displayName = plugin.ThemeId;
@@ -123,21 +122,7 @@ public class ThemeManager
 
         return result;
     }
-    /// <summary>
-    /// Извлекает строку из Application.Current.Resources или возвращает fallback
-    /// </summary>
-    private static string GetAppResource(string key, string fallback)
-    {
-        if (Application.Current != null &&
-            Application.Current.TryGetResource(key, Application.Current.ActualThemeVariant, out var value) &&
-            value is string text &&
-            !string.IsNullOrWhiteSpace(text))
-        {
-            return text;
-        }
-
-        return fallback;
-    }
+    
     public void ApplyTheme(string themeId)
     {
         if (Application.Current == null) return;

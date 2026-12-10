@@ -1,11 +1,11 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Epublisher</RootNamespace>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0-android</TargetFramework>
     <SupportedOSPlatformVersion>23</SupportedOSPlatformVersion>
     <Nullable>enable</Nullable>
-    <ApplicationId>com.CompanyName.Epublisher</ApplicationId>
+    <ApplicationId>com.Yashkin.Epublisher</ApplicationId>
     <ApplicationVersion>1</ApplicationVersion>
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
@@ -14,6 +14,18 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
     <EmbedAssembliesIntoApk>True</EmbedAssembliesIntoApk>
   </PropertyGroup>
+  <ItemGroup>
+    <AndroidJavaSource Remove="publish\**" />
+    <AndroidLibrary Remove="publish\**" />
+    <AndroidNativeLibrary Remove="publish\**" />
+    <AvaloniaXaml Remove="publish\**" />
+    <Compile Remove="publish\**" />
+    <EmbeddedResource Remove="publish\**" />
+    <JavaSourceJar Remove="publish\**" />
+    <None Remove="publish\**" />
+    <ProguardConfiguration Remove="publish\**" />
+    <TransformFile Remove="publish\**" />
+  </ItemGroup>
 
   <ItemGroup>
     <AndroidResource Include="Icon.png">
@@ -25,7 +37,9 @@
     <PackageReference Include="Avalonia.Android" />
     <PackageReference Include="Xamarin.AndroidX.Core.SplashScreen" />
   </ItemGroup>
-
+	<ItemGroup Condition="'$(Configuration)' == 'Release'">
+		<TrimmerRootAssembly Include="Avalonia.Controls.WebView" RootMode="All" />
+	</ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Epublisher\Epublisher.csproj" />
   </ItemGroup>

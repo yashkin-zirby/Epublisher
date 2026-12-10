@@ -11,8 +11,14 @@ namespace Epublisher.Services
 {
     public class EpubExportService
     {
-        private static readonly HashSet<string> ExcludedFileNames = new(StringComparer.OrdinalIgnoreCase){ "reader_full.html", "cover_thumb.jpg" };
-
+        private static readonly HashSet<string> ExcludedFileNames = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "reader_full.html",
+            "cover_thumb.jpg",
+            "cover_thumb.jpeg",
+            "cover_thumb.png",
+            "cover_thumb.webp"
+        };
         /// <summary>
         /// Упаковывает книгу
         /// </summary>
@@ -24,7 +30,11 @@ namespace Epublisher.Services
             memoryStream.Position = 0;
 
             await using Stream outputStream = await targetFile.OpenWriteAsync();
-            outputStream.SetLength(0);
+            if (outputStream.CanSeek)
+            {
+                outputStream.SetLength(0);
+            }
+
             await memoryStream.CopyToAsync(outputStream);
             await outputStream.FlushAsync();
 

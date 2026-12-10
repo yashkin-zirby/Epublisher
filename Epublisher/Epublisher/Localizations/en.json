@@ -29,7 +29,7 @@
     "Editor.MoveChapterDownTooltip": "Move down",
     "Editor.DeleteChapterTooltip": "Delete chapter",
     "Editor.ChapterTabHeader": "Chapter text",
-    "Editor.CssTabHeader": "Styles (CSS)",
+    "Editor.CssTabHeader": "Styles",
     "Editor.ChapterTitlePlaceholder": "Chapter title in TOC",
     "Editor.FormatBoldTooltip": "Bold (Ctrl+B)",
     "Editor.FormatItalicTooltip": "Italic (Ctrl+I)",
@@ -84,6 +84,9 @@
     "Editor.LinkTextWatermark": "Leave empty to use chapter title",
     "Editor.LinkFormatLabel": "Link Style",
     "Editor.CancelButton": "Cancel",
+    "Editor.ChaptersTab": "Chapters",
+    "Editor.TextTab": "Editor",
+    "Editor.PreviewTab": "Preview",
     "Reader.DecreaseWidth": "Decrease page width",
     "Reader.IncreaseWidth": "Increase page width",
     "Settings.Title": "Settings",
@@ -112,7 +115,8 @@
     "Settings.DeleteTooltip": "Delete",
     "Theme.System": "System",
     "Theme.Dark": "Dark",
-    "Theme.Light": "Light"
+    "Theme.Light": "Light",
+    "Warning.UnableGetWebViewHandler": "Unable to get webView platform handle"
   }
 }
 

@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
@@ -20,7 +21,7 @@ namespace Epublisher.Views
     public partial class CreateEpubView : ContentPage
     {
         private CreateEpubViewModel? _vm;
-        private bool _isPreviewLoaded;
+        private bool _isPreviewLoaded = false;
         private int? _pendingScrollChapterIndex;
         private readonly List<(int Index, int Length)> _searchMatches = new();
         private int _currentMatchIndex = -1;
@@ -31,11 +32,12 @@ namespace Epublisher.Views
         public CreateEpubView()
         {
             InitializeComponent();
+            AppServices.ConfigureAndroidWebView(PreviewWebView);
             PreviewWebView.NavigationStarted += (_, args) =>
             {
-                if (_vm == null || !_vm.IsSingleChapterPreview || args.Request == null)
+                if (_vm == null || !_vm.IsSingleChapterPreview || args.Request?.ToString() == "about:blank" ||
+                    args.Request == null)
                     return;
-
                 string uriStr = args.Request.ToString();
                 string targetFileName = Path.GetFileName(uriStr.Split('#').First());
                 string currentFileName = _vm.SelectedChapter?.FullFileName ?? string.Empty;
@@ -52,6 +54,7 @@ namespace Epublisher.Views
             {
                 if (args.IsSuccess)
                 {
+                    if (args.Request?.ToString() == "about:blank") return;
                     _isPreviewLoaded = true;
                     await ApplyPreviewThemeAsync();
                     if (_pendingScrollChapterIndex.HasValue)
@@ -61,6 +64,13 @@ namespace Epublisher.Views
                         ScrollPreviewToChapter(targetIndex);
                     }
                 }
+            };
+            ChapterEditorBox.GotFocus += (_, _) =>
+            {
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    ChapterEditorBox.BringIntoView();
+                }, Avalonia.Threading.DispatcherPriority.Background);
             };
             ChapterEditorBox.PropertyChanged += (_, args) =>
             {
@@ -82,8 +92,32 @@ namespace Epublisher.Views
                 _vm.PropertyChanged -= OnViewModelPropertyChanged;
             }
             _isPreviewLoaded = false;
-            PreviewWebView.Source = null;
+            PreviewWebView.Source = new Uri("about:blank");
+            if (TopLevel.GetTopLevel(this)?.InputPane is { } inputPane)
+            {
+                inputPane.StateChanged -= OnInputPaneStateChanged;
+            }
             base.OnUnloaded(e);
+
+        }
+        protected override void OnLoaded(RoutedEventArgs e)
+        {
+            base.OnLoaded(e);
+
+            if (TopLevel.GetTopLevel(this)?.InputPane is { } inputPane)
+            {
+                inputPane.StateChanged += OnInputPaneStateChanged;
+                UpdateKeyboardPadding(inputPane.OccludedRect.Height);
+            }
+        }
+        private void OnInputPaneStateChanged(object? sender, InputPaneStateEventArgs e)
+        {
+            UpdateKeyboardPadding(e.NewState == InputPaneState.Open ? e.EndRect.Height : 0);
+        }
+
+        private void UpdateKeyboardPadding(double keyboardHeight)
+        {
+            Editor.Margin = new Thickness(0, 0, 0, keyboardHeight);
         }
         private void OnInsertBottomTextClick(object? sender, RoutedEventArgs e)
         {
@@ -168,7 +202,7 @@ namespace Epublisher.Views
         {
             if (_vm == null || _vm.IsSingleChapterPreview) return;
 
-            if (!_isPreviewLoaded)
+            if (!_isPreviewLoaded || !_vm.IsPreviewPaneVisible)
             {
                 _pendingScrollChapterIndex = chapterIndex;
                 return;
@@ -309,7 +343,6 @@ namespace Epublisher.Views
                 if (_vm?.PreviewUri != null)
                 {
                     _isPreviewLoaded = false;
-                    PreviewWebView.Source = new Uri("about:blank");
                     var uriBuilder = new UriBuilder(_vm.PreviewUri)
                     {
                         Query = $"t={DateTime.UtcNow.Ticks}"
@@ -322,7 +355,7 @@ namespace Epublisher.Views
 
         private async Task ApplyPreviewThemeAsync()
         {
-            if (!_isPreviewLoaded) return;
+            if (!_isPreviewLoaded || !(_vm != null && _vm.IsPreviewPaneVisible)) return;
 
             try
             {
