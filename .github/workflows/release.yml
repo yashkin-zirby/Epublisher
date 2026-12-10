@@ -1,0 +1,129 @@
+name: Build and Publish Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-desktop:
+    name: Build Desktop (${{ matrix.os_name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os_name: win-x64
+            runner: windows-latest
+            rid: win-x64
+            archive_ext: zip
+          - os_name: linux-x64
+            runner: ubuntu-latest
+            rid: linux-x64
+            archive_ext: tar.gz
+          - os_name: linux-arm64
+            runner: ubuntu-latest
+            rid: linux-arm64
+            archive_ext: tar.gz
+
+    runs-on: ${{ matrix.runner }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true 
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish Desktop (${{ matrix.rid }})
+        run: |
+          dotnet publish Epublisher/Epublisher.Desktop/Epublisher.Desktop.csproj \
+            -c Release \
+            -r ${{ matrix.rid }} \
+            --self-contained true \
+            -p:PublishSingleFile=true \
+            -o ./publish/${{ matrix.rid }}
+
+      - name: Package Archive (Windows)
+        if: matrix.archive_ext == 'zip'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path ./publish/${{ matrix.rid }}/* -DestinationPath ./Epublisher-${{ github.ref_name }}-${{ matrix.rid }}.zip
+
+      - name: Package Archive (Linux)
+        if: matrix.archive_ext == 'tar.gz'
+        run: |
+          tar -czvf ./Epublisher-${{ github.ref_name }}-${{ matrix.rid }}.tar.gz -C ./publish/${{ matrix.rid }} .
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.rid }}
+          path: ./Epublisher-${{ github.ref_name }}-${{ matrix.rid }}.${{ matrix.archive_ext }}
+
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Setup Java (JDK 17)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install .NET Android Workload
+        run: dotnet workload install android
+
+      - name: Publish Android APK
+        run: |
+          dotnet publish Epublisher/Epublisher.Android/Epublisher.Android.csproj \
+            -c Release \
+            -f net10.0-android \
+            -p:AndroidPackageFormat=apk \
+            -o ./publish/android-apk
+
+      - name: Rename APK
+        run: |
+          APK_FILE=$(find ./publish/android-apk -name "*-Signed.apk" -o -name "*.apk" | head -n 1)
+          cp "$APK_FILE" ./Epublisher-${{ github.ref_name }}-android.apk
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: ./Epublisher-${{ github.ref_name }}-android.apk
+
+  create-release:
+    name: Create GitHub Release
+    needs: [build-desktop, build-android]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download All Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: ./artifacts
+          merge-multiple: true
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: ./artifacts/*
