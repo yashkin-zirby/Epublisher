@@ -36,6 +36,7 @@ namespace Epublisher.Helpers
         public const string BaseHeadingsCss = "h1, h2, h3 { text-align: center; margin-top: 0.5em; margin-bottom: 0.4em; }";
         public const string BaseParagraphCss = "p { text-indent: 1.5em; margin: 0.4em 0; text-align: justify; }";
         public const string BaseImageCss = "img { max-width: 100%; height: auto; display: block; margin: 1em auto; }";
+        public const string CenterTextCss = ".center { text-align: center !important; text-indent: 0 !important; margin-left: auto !important; margin-right: auto !important; }";
         public const string FullpageImageCss = """
     .fullpage-image {
         width: 100%;
@@ -196,7 +197,11 @@ namespace Epublisher.Helpers
                 bottomRulesSb.AppendLine();
                 bottomRulesSb.AppendLine(InlineImageCss);
             }
-
+            if(!existing.Contains(".center", StringComparison.OrdinalIgnoreCase))
+            {
+                bottomRulesSb.AppendLine();
+                bottomRulesSb.AppendLine(CenterTextCss);
+            }
             if (!existing.Contains(".fullpage-image", StringComparison.OrdinalIgnoreCase))
             {
                 bottomRulesSb.AppendLine();

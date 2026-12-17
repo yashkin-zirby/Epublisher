@@ -108,7 +108,28 @@ namespace Epublisher.BookLoaders
 
             return false;
         }
+        private static bool StartsWithLowercase(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            foreach (char c in text)
+            {
+                if (char.IsLetter(c))
+                    return char.IsLower(c);
+            }
+            return false;
+        }
+        private static bool ClassifyAsHeading(ParsedParagraph p, PageLayoutElement m, bool isTocTitleFlag, bool isTocPage, double bodyFontSize)
+        {
+            bool bold = m.IsHeading;
+            bool centered = m.ChapterTitleCandidate == "centered";
+            bool largeH1 = m.FontSize >= bodyFontSize * 1.45;
+            bool largeH2 = m.FontSize >= bodyFontSize * 1.22;
+            bool centeredBold = centered && bold && p.PlainText.Length <= 100 && !p.PlainText.EndsWith('.');
 
+            return isTocPage
+                ? (isTocTitleFlag || largeH1 || largeH2)
+                : (largeH1 || largeH2 || centeredBold);
+        }
         public bool CanHandle(string extension) =>
             extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase);
 
@@ -200,7 +221,6 @@ namespace Epublisher.BookLoaders
                 {
                     state.CoverBytes = img.Bytes;
                     state.CoverExt = img.Extension;
-                    continue;
                 }
 
                 string imgFileName = $"img_p{pageNum}_{imgCounter++}{img.Extension}";
@@ -307,7 +327,7 @@ namespace Epublisher.BookLoaders
     IReadOnlyList<TextLine> lines, double pageWidth, double bodyFontSize, out bool isTocPage)
         {
             var elements = new List<PageLayoutElement>();
-            var tocLineRegex = new Regex(@"^(.+?)\s*[\.·…_\-]{3,}\s*(\d+)\s*$");
+            var tocLineRegex = new Regex(@"^(.+?)\s*(?:[\.·_\-]{2,}|[…‥]+)\s*(\d+)\s*$");
 
             double pageColumnWidth = lines.Max(l => l.BoundingBox.Width);
             double pageColumnLeft = lines.Min(l => l.BoundingBox.Left);
@@ -437,6 +457,7 @@ namespace Epublisher.BookLoaders
 
             FlushParagraph();
             isTocPage = tocLineCount >= 2;
+
             int firstTocIndex = rawParagraphs.FindIndex(p => tocLineRegex.IsMatch(p.Para.PlainText));
 
             for (int i = 0; i < rawParagraphs.Count; i++)
@@ -473,7 +494,7 @@ namespace Epublisher.BookLoaders
                     });
                     continue;
                 }
-
+                
                 bool isBold = meta.IsHeading;
                 bool isCentered = meta.ChapterTitleCandidate == "centered";
                 bool isLargeH1 = meta.FontSize >= bodyFontSize * 1.45;
@@ -482,12 +503,33 @@ namespace Epublisher.BookLoaders
                 bool isHeading = isTocPage
                     ? (isTocTitle || isLargeH1 || isLargeH2)
                     : (isLargeH1 || isLargeH2 || isCenteredBoldHeading);
+                while (isHeading && i + 1 < rawParagraphs.Count)
+                {
+                    var (nextPara, nextMeta) = rawParagraphs[i + 1];
+                    bool nextIsTocTitle = isTocPage && firstTocIndex > 0 && (i + 1) < firstTocIndex;
 
+                    if (!tocLineRegex.IsMatch(nextPara.PlainText)
+                        && ClassifyAsHeading(nextPara, nextMeta, nextIsTocTitle, isTocPage, bodyFontSize)
+                        && StartsWithLowercase(nextPara.PlainText))
+                    {
+                        para = new ParsedParagraph(
+                            $"{para.PlainText} {nextPara.PlainText}",
+                            $"{para.HtmlText} {nextPara.HtmlText}");
+                        bottomY = nextMeta.BottomY;
+                        i++;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
                 string elementHtml = isLargeH1
-                    ? $"<h1>{para.HtmlText}</h1>"
-                    : isHeading
-                        ? $"<h2>{para.HtmlText}</h2>"
-                        : $"<p{(isCentered ? " style=\"text-align: center; text-indent: 0;\"" : string.Empty)}>{para.HtmlText}</p>";
+                    ? $"<h1{(isCentered ? " class=\"center\"" : string.Empty)}>{para.HtmlText}</h1>"
+                    : isLargeH2
+                        ? $"<h2{(isCentered ? " class=\"center\"" : string.Empty)}>{para.HtmlText}</h2>"
+                        : isHeading
+                        ? $"<h3{(isCentered ? " class=\"center\"" : string.Empty)}>{para.HtmlText}</h3>"
+                        : $"<p{(isCentered ? " class=\"center\"" : string.Empty)}>{para.HtmlText}</p>";
 
                 elements.Add(new PageLayoutElement
                 {

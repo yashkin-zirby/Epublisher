@@ -76,9 +76,15 @@ namespace Epublisher.Views
         }
         private async Task ApplyReaderMaxWidthAsync(double widthPx)
         {
-            string px = $"{Math.Round(widthPx)}px";
-            await EpubWebView.InvokeScript(
-                $"document.documentElement.style.setProperty('--reader-max-width', '{px}');");
+            try
+            {
+                string px = $"{Math.Round(widthPx)}px";
+                await EpubWebView.InvokeScript(
+                    $"document.documentElement.style.setProperty('--reader-max-width', '{px}');");
+            }catch (Exception e)
+            {
+                ExceptionProcesser.Process(e);
+            }
         }
 
         private async void OnDecreaseWidthClick(object? sender, RoutedEventArgs e)
